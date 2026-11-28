@@ -1,0 +1,466 @@
+/* TechBuddy UI styles. Loaded by load_css() in app.py.
+   One consolidated layer: muted neutrals + a single desaturated teal accent. */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+/* ============================== 1. Tokens ============================== */
+:root {
+    --tb-bg: #f7f7f6;
+    --tb-surface: #ffffff;
+    --tb-sidebar: #fbfbfa;
+    --tb-card: #f1f0ee;
+    --tb-line: #e4e2df;
+    --tb-line-strong: #d3d0cc;
+    --tb-text: #262625;
+    --tb-text-soft: #45443f;
+    --tb-muted: #6f6d68;
+    --tb-accent: #2f7a74;
+    --tb-accent-dark: #25635e;
+    --tb-accent-pale: #e8f0ef;
+    --tb-accent-line: #cfe0de;
+    --tb-radius: 12px;
+}
+
+/* =============================== 2. Base =============================== */
+#MainMenu, footer, [data-testid="stDecoration"], [data-testid="stAppDeployButton"] {
+    visibility: hidden;
+    display: none;
+}
+header[data-testid="stHeader"] { background: transparent !important; }
+[data-testid="stExpandSidebarButton"],
+[data-testid="collapsedControl"] {
+    visibility: visible !important;
+    display: flex !important;
+}
+
+html, body, .stApp, button, input, textarea {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+code, pre, kbd, samp { font-family: 'JetBrains Mono', ui-monospace, monospace !important; }
+html, body { overflow-x: hidden; }
+
+.stApp { background: var(--tb-bg); color: var(--tb-text); }
+.block-container {
+    max-width: 880px;
+    padding: 2rem 1.5rem 8rem;
+}
+.block-container h2 { font-size: 1.45rem; font-weight: 650; letter-spacing: -0.015em; }
+.block-container h3 { font-size: 1.1rem; font-weight: 600; }
+hr { border-color: var(--tb-line); margin: 1rem 0; }
+[data-testid="stCaptionContainer"] { color: var(--tb-muted); }
+
+/* ============================== 3. Buttons ============================= */
+.stButton > button,
+.stDownloadButton > button,
+[data-testid="stPopover"] button {
+    min-height: 40px;
+    padding: 0.4rem 0.8rem;
+    border-radius: 10px;
+    border: 1px solid var(--tb-line);
+    background: var(--tb-surface);
+    color: var(--tb-text);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    box-shadow: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.stButton > button p, .stDownloadButton > button p { margin: 0; }
+.stButton > button:hover,
+.stDownloadButton > button:hover,
+[data-testid="stPopover"] button:hover {
+    background: var(--tb-card);
+    border-color: var(--tb-line-strong);
+    color: var(--tb-text);
+}
+.stButton > button:focus-visible,
+.stDownloadButton > button:focus-visible,
+[data-testid="stPopover"] button:focus-visible {
+    outline: 2px solid var(--tb-accent);
+    outline-offset: 2px;
+}
+.stButton > button:disabled,
+.stDownloadButton > button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.stButton > button[kind="primary"],
+[data-testid="stBaseButton-primary"] {
+    background: var(--tb-accent);
+    border-color: var(--tb-accent);
+    color: #fff;
+}
+.stButton > button[kind="primary"]:hover,
+[data-testid="stBaseButton-primary"]:hover {
+    background: var(--tb-accent-dark);
+    border-color: var(--tb-accent-dark);
+    color: #fff;
+}
+
+/* ======================= 4. Header + single toolbar ==================== */
+.st-key-tb_header {
+    margin-bottom: 1rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--tb-line);
+}
+.st-key-tb_header [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;      /* wrap instead of stacking on small screens */
+    gap: 0.5rem !important;
+    align-items: center;
+}
+.st-key-tb_header [data-testid="stColumn"],
+.st-key-tb_header [data-testid="column"] {
+    flex: 1 1 100px !important;
+    min-width: 0 !important;
+    width: auto !important;
+}
+.st-key-tb_header [data-testid="stColumn"]:first-child,
+.st-key-tb_header [data-testid="column"]:first-child {
+    flex: 3 1 200px !important;
+}
+.st-key-tb_header .stButton,
+.st-key-tb_header .stDownloadButton,
+.st-key-tb_header [data-testid="stPopover"] { width: 100%; }
+.st-key-tb_header .stButton > button,
+.st-key-tb_header .stDownloadButton > button,
+.st-key-tb_header [data-testid="stPopover"] button {
+    width: 100%;
+    justify-content: center;
+    white-space: nowrap;
+}
+/* Two primary actions are emphasised with the accent colour, not a fill. */
+.st-key-btn_diagnose button,
+.st-key-btn_gen_report button {
+    color: var(--tb-accent-dark);
+    border-color: #b9d3d0;
+    font-weight: 600;
+}
+.st-key-btn_diagnose button:hover,
+.st-key-btn_gen_report button:hover {
+    background: var(--tb-accent-pale);
+    border-color: var(--tb-accent);
+    color: var(--tb-accent-dark);
+}
+
+.tb-header-brand { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+.tb-header-icon {
+    flex: 0 0 auto;
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 10px;
+    background: var(--tb-accent-pale);
+    border: 1px solid var(--tb-accent-line);
+    font-size: 1.1rem;
+}
+.tb-header-text { min-width: 0; }
+.tb-header-title { font-weight: 700; font-size: 1.05rem; line-height: 1.2; color: var(--tb-text); }
+.tb-header-sub {
+    font-size: 0.78rem; color: var(--tb-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ============================== 5. Sidebar ============================= */
+[data-testid="stSidebar"] {
+    background: var(--tb-sidebar);
+    border-right: 1px solid var(--tb-line);
+    min-width: 264px;
+}
+[data-testid="stSidebarUserContent"] { padding-bottom: 5rem; }
+
+.tb-brand { display: flex; align-items: center; gap: 0.6rem; margin: 0.1rem 0 1rem 0.15rem; }
+.tb-brand-icon {
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 9px;
+    background: var(--tb-accent-pale);
+    border: 1px solid var(--tb-accent-line);
+    font-size: 1rem;
+}
+.tb-brand-name { font-weight: 700; font-size: 1.05rem; color: var(--tb-text); }
+.tb-section-label {
+    margin: 1.2rem 0 0.35rem 0.25rem;
+    font-size: 0.7rem; font-weight: 600;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--tb-muted);
+}
+
+/* Sidebar buttons are quiet list rows; only New Chat keeps a border. */
+[data-testid="stSidebar"] .stButton > button {
+    justify-content: flex-start;
+    text-align: left;
+    background: transparent;
+    border-color: transparent;
+    color: var(--tb-text-soft);
+}
+[data-testid="stSidebar"] .stButton > button > div { width: 100%; }
+[data-testid="stSidebar"] .stButton > button p {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+[data-testid="stSidebar"] .stButton > button:hover {
+    background: var(--tb-card);
+    border-color: transparent;
+    color: var(--tb-text);
+}
+[data-testid="stSidebar"] .stButton > button[kind="primary"],
+[data-testid="stSidebar"] [data-testid="stBaseButton-primary"] {
+    background: var(--tb-accent-pale);
+    border-color: transparent;
+    color: var(--tb-accent-dark);
+    font-weight: 600;
+}
+[data-testid="stSidebar"] .st-key-sb_new_chat .stButton > button {
+    justify-content: center;
+    background: var(--tb-surface);
+    border-color: var(--tb-line-strong);
+    color: var(--tb-text);
+    font-weight: 600;
+}
+[data-testid="stSidebar"] .st-key-sb_new_chat .stButton > button:hover {
+    background: var(--tb-accent-pale);
+    border-color: var(--tb-accent);
+    color: var(--tb-accent-dark);
+}
+/* Delete (x) buttons: same size and alignment on every row. */
+[data-testid="stSidebar"] [class*="st-key-del_"] .stButton > button {
+    min-height: 34px;
+    padding: 0;
+    justify-content: center;
+    color: var(--tb-muted);
+    opacity: 0.55;
+}
+[data-testid="stSidebar"] [class*="st-key-del_"] .stButton > button:hover { opacity: 1; }
+
+/* Keep the chat row (title + delete) on one line even on narrow screens. */
+[data-testid="stSidebar"] [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; gap: 0.25rem !important; }
+[data-testid="stSidebar"] [data-testid="stColumn"],
+[data-testid="stSidebar"] [data-testid="column"] { min-width: 0 !important; }
+
+[data-testid="stSidebar"] [data-testid="stTextInput"] input {
+    min-height: 40px;
+    border-radius: 10px;
+    border: 1px solid var(--tb-line-strong);
+    background: var(--tb-surface);
+    font-size: 0.875rem;
+}
+[data-testid="stSidebar"] [data-testid="stTextInput"] input:focus {
+    border-color: var(--tb-accent);
+    box-shadow: 0 0 0 1px var(--tb-accent);
+}
+[data-testid="stSidebar"] .tb-account-row {
+    position: fixed; left: 24px; bottom: 20px; width: 220px;
+    padding-top: 14px;
+    border-top: 1px solid var(--tb-line);
+    color: var(--tb-muted);
+    font-size: 0.875rem;
+}
+
+/* ===================== 6. Welcome screen + cards ======================= */
+.tb-badge {
+    width: 52px; height: 52px;
+    margin: 1.5rem auto 1rem;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 14px;
+    background: var(--tb-accent-pale);
+    border: 1px solid var(--tb-accent-line);
+    font-size: 1.5rem;
+}
+.tb-hello {
+    text-align: center;
+    margin: 0;
+    font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em;
+    color: var(--tb-text);
+}
+.tb-hello span { color: var(--tb-accent); }
+.tb-sub {
+    text-align: center;
+    margin: 0.45rem 0 2rem;
+    font-size: 0.94rem;
+    color: var(--tb-muted);
+}
+.tb-card-icon-wrap {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 0.7rem;
+    border-radius: 10px;
+    font-size: 1.1rem;
+}
+.tb-card-title { font-weight: 650; font-size: 0.96rem; color: var(--tb-text); margin-bottom: 0.3rem; }
+.tb-card-desc {
+    min-height: 3.6rem;
+    margin-bottom: 0.8rem;
+    font-size: 0.82rem; line-height: 1.5;
+    color: var(--tb-muted);
+}
+
+/* Keyed containers replace border=True so styling never depends on Streamlit internals. */
+.st-key-report_panel,
+[class*="st-key-tb_card_"],
+[class*="st-key-diag_card_"] {
+    background: var(--tb-surface);
+    border: 1px solid var(--tb-line);
+    border-radius: var(--tb-radius);
+    padding: 1.1rem 1.25rem;
+}
+[class*="st-key-tb_card_"], [class*="st-key-diag_card_"] { transition: border-color 0.15s ease; }
+[class*="st-key-tb_card_"]:hover, [class*="st-key-diag_card_"]:hover { border-color: var(--tb-line-strong); }
+
+/* ============================ 7. Chat messages ========================= */
+[data-testid="stChatMessage"] {
+    max-width: 100%;
+    margin: 0 0 0.75rem;
+    padding: 1rem 1.2rem;
+    gap: 0.85rem;
+    border: 1px solid var(--tb-line);
+    border-radius: 14px;
+    background: var(--tb-surface);
+    box-shadow: none;
+    overflow-wrap: break-word;
+}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+    background: var(--tb-card);
+    border-color: var(--tb-line);
+}
+[data-testid="stChatMessageContent"] { min-width: 0; }
+
+[data-testid="stChatMessage"] p,
+[data-testid="stChatMessage"] li {
+    font-size: 0.94rem;
+    line-height: 1.65;
+    color: var(--tb-text-soft);
+}
+[data-testid="stChatMessage"] h1 { font-size: 1.4rem; margin: 0.2rem 0 0.5rem; }
+[data-testid="stChatMessage"] h2 { font-size: 1.2rem; margin: 1.2rem 0 0.4rem; }
+[data-testid="stChatMessage"] h3 { font-size: 1.05rem; margin: 1.1rem 0 0.35rem; }
+[data-testid="stChatMessage"] h1,
+[data-testid="stChatMessage"] h2,
+[data-testid="stChatMessage"] h3,
+[data-testid="stChatMessage"] h4 { font-weight: 650; letter-spacing: -0.01em; color: var(--tb-text); }
+[data-testid="stChatMessage"] ol,
+[data-testid="stChatMessage"] ul { padding-left: 1.4rem; margin: 0.4rem 0 0.8rem; }
+[data-testid="stChatMessage"] li { padding: 0.15rem 0; }
+[data-testid="stChatMessage"] strong { color: var(--tb-text); font-weight: 650; }
+[data-testid="stChatMessage"] :not(pre) > code {
+    background: var(--tb-card);
+    color: var(--tb-text);
+    padding: 0.1rem 0.35rem;
+    border-radius: 5px;
+    font-size: 0.85em;
+}
+[data-testid="stChatMessage"] pre {
+    max-width: 100%;
+    overflow-x: auto;
+    background: #f4f3f1 !important;
+    border: 1px solid var(--tb-line);
+    border-radius: 10px;
+}
+[data-testid="stChatMessage"] table { display: block; max-width: 100%; overflow-x: auto; }
+
+/* Images never overflow the message card. */
+[data-testid="stImage"] img {
+    max-width: 100%;
+    height: auto;
+    max-height: 420px;
+    object-fit: contain;
+    border-radius: 10px;
+    border: 1px solid var(--tb-line);
+}
+[data-testid="stImageCaption"] { color: var(--tb-muted); font-size: 0.78rem; }
+
+/* ============================= 8. Chat input =========================== */
+[data-testid="stBottom"] > div {
+    background: linear-gradient(to top, #f7f7f6 78%, rgba(247, 247, 246, 0));
+}
+[data-testid="stChatInput"] {
+    max-width: 832px;
+    margin: 0 auto;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+[data-testid="stChatInput"] > div {
+    min-height: 56px;
+    padding: 0.45rem 0.6rem !important;
+    border-radius: 14px !important;
+    border: 1px solid var(--tb-line-strong) !important;
+    background: var(--tb-surface) !important;
+    box-shadow: 0 1px 2px rgba(38, 38, 37, 0.04) !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-testid="stChatInput"] > div:focus-within {
+    border-color: var(--tb-accent) !important;
+    box-shadow: 0 0 0 3px rgba(47, 122, 116, 0.12) !important;
+}
+[data-testid="stChatInput"] textarea {
+    font-size: 0.94rem !important;
+    color: var(--tb-text) !important;
+    background: transparent !important;
+}
+[data-testid="stChatInput"] textarea::placeholder { color: #85837e; opacity: 1; }
+
+/* Attach + send share one size/shape; only send carries the accent. */
+[data-testid="stChatInput"] button {
+    width: 36px; height: 36px; min-height: 36px;
+    padding: 0;
+    border: none !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    color: var(--tb-muted) !important;
+}
+[data-testid="stChatInput"] button:hover {
+    background: var(--tb-card) !important;
+    color: var(--tb-text) !important;
+}
+[data-testid="stChatInputSubmitButton"] {
+    background: var(--tb-accent) !important;
+    color: #fff !important;
+}
+[data-testid="stChatInputSubmitButton"]:hover { background: var(--tb-accent-dark) !important; color: #fff !important; }
+[data-testid="stChatInputSubmitButton"]:disabled {
+    background: var(--tb-card) !important;
+    color: #a8a7a3 !important;
+}
+
+/* ========================= 9. Report preview panel ===================== */
+.st-key-report_panel { margin-top: 0.5rem; padding: 1.25rem 1.5rem; }
+.st-key-report_panel h4 { margin: 0; font-size: 1.05rem; font-weight: 650; color: var(--tb-text); }
+.st-key-report_panel h3 {
+    margin: 1.3rem 0 0.6rem;
+    padding: 0 0 0.4rem;
+    border-bottom: 1px solid var(--tb-line);
+    font-size: 0.75rem; font-weight: 600;
+    letter-spacing: 0.07em; text-transform: uppercase;
+    color: var(--tb-muted);
+}
+.st-key-report_panel p,
+.st-key-report_panel li { font-size: 0.92rem; line-height: 1.6; color: var(--tb-text-soft); }
+
+/* ========================= 10. Guided diagnosis ======================== */
+.st-key-diag_options button {
+    justify-content: flex-start;
+    text-align: left;
+    min-height: 48px;
+    padding: 0.6rem 1rem;
+}
+.st-key-diag_options button:hover {
+    background: var(--tb-accent-pale);
+    border-color: var(--tb-accent);
+}
+.tb-qa { padding: 0.7rem 0; border-bottom: 1px solid var(--tb-line); }
+.tb-qa-q { margin-bottom: 0.15rem; font-size: 0.82rem; color: var(--tb-muted); }
+.tb-qa-a { font-size: 0.95rem; font-weight: 600; color: var(--tb-text); }
+[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) {
+    background: var(--tb-accent-pale);
+    border: 1px solid var(--tb-accent-line);
+    border-radius: 10px;
+    color: var(--tb-text);
+}
+
+/* ========================== 11. Responsive ============================= */
+@media (max-width: 1000px) {
+    /* Brand takes its own row; the five actions share the row beneath it. */
+    .st-key-tb_header [data-testid="stColumn"]:first-child,
+    .st-key-tb_header [data-testid="column"]:first-child { flex: 1 1 100% !important; }
+}
+@media (max-width: 640px) {
+    .block-container { padding: 1.5rem 0.85rem 8rem; }
+    [data-testid="stChatMessage"] { padding: 0.8rem 0.9rem; }
+    [data-testid="stChatInput"] { max-width: 100%; }
+    .tb-hello { font-size: 1.5rem; }
+}
