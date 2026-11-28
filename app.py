@@ -1,11 +1,12 @@
-
 import os
 import re
 from datetime import datetime
+from html import escape
+from pathlib import Path
 import time
-from fpdf import FPDF
 from src.services.llm_service import generate_response
 from src.services.safety_service import check_input_safety
+from src.services.report_storage import save_report, get_reports, get_report_pdf
 
 import streamlit as st
 
@@ -52,16 +53,17 @@ IMAGE ANALYSIS RULES:
 """
 
 
+# (icon, icon background, icon color, title, description, button label, prompt)
 CARDS = [
-    ("🩺", "#eef2ff", "#4f46e5", "Diagnose my PC",
+    ("🩺", "#eef3f2", "#2f7a74", "Diagnose my PC",
      "Describe crashes, freezes, or slowdowns and get a step-by-step hardware diagnosis.",
      "Run Diagnosis",
      "My PC keeps freezing and crashing randomly. Help me diagnose the hardware cause."),
-    ("🌡️", "#fff1f2", "#e11d48", "Overheating issues?",
+    ("🌡️", "#eef3f2", "#2f7a74", "Overheating issues?",
      "Check CPU/GPU temps, fan curves, and airflow to stop thermal throttling.",
      "Check Thermals",
      "My computer is running hot and the fans are loud. How do I find and fix the cause?"),
-    ("⚡", "#fefce8", "#ca8a04", "What should I upgrade?",
+    ("⚡", "#eef3f2", "#2f7a74", "What should I upgrade?",
      "Find the best upgrade for your budget—RAM, SSD, GPU, or CPU—with compatibility tips.",
      "Get Upgrade Advice",
      "What is the best hardware upgrade to make my older PC faster? Ask me what you need to know."),
@@ -80,6 +82,8 @@ ss.setdefault("pending_image", None)
 ss.setdefault("user_name", "there")
 ss.setdefault("diagnostic", None)
 ss.setdefault("show_diagnostic", False)
+ss.setdefault("show_logs", False)
+ss.setdefault("selected_report_id", None)
 
 
 DIAGNOSTIC_FLOWS = {
@@ -263,19 +267,6 @@ DIAGNOSTIC_FLOWS = {
 
 ss.setdefault("diagnostic_report", None)
 
-def start_new_chat():
-    if not current_messages():
-        return
-    new_id = str(int(time.time() * 1000))
-    ss.conversations[new_id] = {
-        "title": "New Chat",
-        "messages": [],
-        "updated": datetime.now().strftime("%I:%M %p"),
-    }
-    ss.active_chat_id = new_id
-    ss.pending = None
-    ss.diagnostic_report = None
-
 
 def current_messages():
     return ss.conversations[ss.active_chat_id]["messages"]
@@ -330,339 +321,19 @@ def start_new_chat():
 
     ss.active_chat_id = new_id
 
-st.markdown(
-    """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
-/* Keep sidebar toggle visible while hiding deploy/menu clutter */
-#MainMenu, footer, [data-testid="stDecoration"], [data-testid="stAppDeployButton"] {
-    visibility: hidden;
-    display: none;
-}
-header[data-testid="stHeader"] {
-    background: transparent !important;
-}
-[data-testid="stExpandSidebarButton"],
-[data-testid="collapsedControl"] {
-    visibility: visible !important;
-    display: flex !important;
-}
+# ----------------------------------------------------------------- styles
+def load_css() -> None:
+    """Load the consolidated stylesheet from assets/techbuddy.css."""
+    css_path = Path(__file__).parent / "assets" / "techbuddy.css"
+    if css_path.exists():
+        st.markdown(
+            f"<style>{css_path.read_text(encoding='utf-8')}</style>",
+            unsafe_allow_html=True,
+        )
 
-html, body, [class*="css"] {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-code, pre {
-    font-family: 'JetBrains Mono', monospace !important;
-}
-.stApp {
-    background: #fafafa;
-    color: #242424;
-}
-.block-container {
-    max-width: 1200px;
-    padding-top: 1.2rem;
-    padding-bottom: 7.5rem;
-}
 
-/* Sidebar Styling */
-[data-testid="stSidebar"] {
-    background: #ffffff;
-    border-right: 1px solid #e9e9e9;
-    min-width: 264px;
-}
-[data-testid="stSidebar"] .stButton > button {
-    justify-content: flex-start;
-    text-align: left;
-    border-radius: 12px;
-    padding: 0.45rem 0.75rem;
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* Top Bar & Pill Buttons */
-.stButton > button, .stDownloadButton > button, [data-testid="stPopover"] > div > button {
-    border-radius: 999px;
-    border: 1px solid #e2e4f0;
-    background: rgba(255, 255, 255, 0.88);
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #2b2f42;
-    padding: 0.35rem 0.95rem;
-    box-shadow: 0 2px 6px rgba(24, 26, 36, 0.04);
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.stButton > button:hover, .stDownloadButton > button:hover, [data-testid="stPopover"] > div > button:hover {
-    border-color: #6366f1;
-    color: #4f46e5;
-    background: #ffffff;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.14);
-}
-
-/* Status Pill in Header */
-.tb-status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: #4b5563;
-    background: rgba(255, 255, 255, 0.85);
-    border: 1px solid #e5e7eb;
-    padding: 0.32rem 0.8rem;
-    border-radius: 999px;
-}
-.tb-status-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #10b981;
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
-}
-
-/* Welcome Hero */
-.tb-badge {
-    width: 54px;
-    height: 54px;
-    border-radius: 16px;
-    margin: 2.2rem auto 1rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.5rem;
-    background: linear-gradient(135deg, #ffffff 0%, #eef2ff 100%);
-    border: 1px solid #e0e7ff;
-    box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.18);
-}
-.tb-hello {
-    text-align: center;
-    font-size: 2.15rem;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    color: #141622;
-    margin: 0;
-}
-.tb-hello span {
-    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-.tb-sub {
-    text-align: center;
-    color: #5f6478;
-    font-size: 0.94rem;
-    margin: 0.45rem 0 2.2rem;
-}
-
-/* Suggestion Cards */
-[data-testid="stVerticalBlockBorderWrapper"] {
-    border-radius: 18px !important;
-    border: 1px solid #e6e8f2 !important;
-    background: rgba(255, 255, 255, 0.88) !important;
-    box-shadow: 0 4px 16px rgba(20, 22, 36, 0.04);
-    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
-    padding: 0.2rem;
-}
-[data-testid="stVerticalBlockBorderWrapper"]:hover {
-    transform: translateY(-4px);
-    border-color: #c7d2fe !important;
-    box-shadow: 0 12px 24px -6px rgba(79, 70, 229, 0.12);
-}
-.tb-card-icon-wrap {
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.15rem;
-    margin-bottom: 0.75rem;
-}
-.tb-card-title {
-    font-weight: 700;
-    font-size: 0.98rem;
-    color: #181a24;
-    margin-bottom: 0.35rem;
-}
-.tb-card-desc {
-    font-size: 0.8rem;
-    color: #64697d;
-    line-height: 1.5;
-    min-height: 3.6rem;
-    margin-bottom: 0.8rem;
-}
-
-/* Chat Messages - Distinct User vs Assistant */
-[data-testid="stChatMessage"] {
-    border-radius: 18px;
-    padding: 1rem 1.2rem;
-    margin-bottom: 0.75rem;
-    box-shadow: 0 2px 10px rgba(20, 22, 36, 0.03);
-}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-    background: #eef2ff;
-    border: 1px solid #dde4ff;
-}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
-    background: rgba(255, 255, 255, 0.94);
-    border: 1px solid #e6e8f2;
-}
-
-/* FIXED Chat Input Bar (No double-border overlap!) */
-[data-testid="stBottom"] > div {
-    background: linear-gradient(to top, rgba(244, 245, 251, 0.96) 70%, rgba(244, 245, 251, 0));
-}
-[data-testid="stChatInput"] {
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-}
-[data-testid="stChatInput"] > div {
-    border-radius: 6px !important;
-    border: 1px solid #d8dcf0 !important;
-    background: #ffffff !important;
-    box-shadow: 0 8px 24px -4px rgba(24, 26, 36, 0.08) !important;
-    padding: 0.5rem 0.65rem !important;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-[data-testid="stChatInput"] > div:focus-within {
-    border-color: #6366f1 !important;
-    box-shadow: 0 8px 24px -4px rgba(99, 102, 241, 0.2) !important;
-}
-[data-testid="stChatInput"] textarea {
-    font-size: 0.92rem !important;
-    background: transparent !important;
-}
-
-/* Conversation view: narrow centered column, with a quiet document-like answer. */
-[data-testid="stChatMessage"] {
-    border-radius: 16px;
-    padding: 0.85rem 1rem;
-    margin: 0.5rem 0 0.8rem;
-    box-shadow: 0 2px 18px rgba(36, 39, 56, 0.035);
-}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-    background: rgba(244, 245, 250, 0.88);
-    border: 1px solid rgba(235, 236, 243, 0.72);
-}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(235, 236, 243, 0.32);
-    box-shadow: 0 4px 20px rgba(36, 39, 56, 0.025);
-}
-[data-testid="stChatMessage"] h1 {
-    font-size: 1.85rem;
-    letter-spacing: -0.025em;
-    margin-top: 0.2rem;
-}
-[data-testid="stChatMessage"] h2 {
-    font-size: 1.45rem;
-    letter-spacing: -0.02em;
-}
-[data-testid="stChatMessage"] p,
-[data-testid="stChatMessage"] li {
-    font-size: 0.88rem;
-    line-height: 1.65;
-}
-[data-testid="stBottom"] > div {
-    background: linear-gradient(to top, rgba(246, 246, 251, 0.98) 72%, rgba(246, 246, 251, 0));
-}
-[data-testid="stChatInput"] {
-    max-width: 560px;
-    margin: 0 auto;
-}
-
-/* Match the reference's clean white and teal chat workspace. */
-:root {
-    --tb-teal: #087f76;
-    --tb-teal-pale: #effbf9;
-    --tb-line: #e8e7e5;
-    --tb-muted: #66625e;
-}
-.stApp { background: #fafafa; color: #242220; }
-[data-testid="stSidebar"] { background: #fff; border-right-color: var(--tb-line); }
-[data-testid="stSidebar"] [data-testid="stTextInput"] input {
-    border-radius: 10px; border-color: var(--tb-line); background: #fff; min-height: 42px;
-}
-[data-testid="stSidebar"] [data-testid="stTextInput"] input:focus {
-    border-color: #85c9c1; box-shadow: 0 0 0 1px #85c9c1;
-}
-[data-testid="stSidebar"] .tb-account-row {
-    position: fixed; left: 24px; bottom: 20px; width: 220px;
-    padding-top: 16px; border-top: 1px solid var(--tb-line);
-    color: #55514d; font-size: .9rem;
-}
-[data-testid="stSidebar"] .stButton > button {
-    border-radius: 11px; border-color: var(--tb-line); box-shadow: none;
-    min-height: 42px; color: #292725; background: #fff;
-}
-[data-testid="stSidebar"] .stButton > button:hover,
-[data-testid="stSidebar"] .stButton > button[kind="primary"] {
-    color: var(--tb-teal); border-color: transparent; background: var(--tb-teal-pale);
-}
-.stButton > button, .stDownloadButton > button,
-[data-testid="stPopover"] > div > button {
-    color: #3c3936; border-color: var(--tb-line); background: #fff;
-    border-radius: 11px; box-shadow: none; font-size: .9rem; font-weight: 500;
-    min-height: 42px;
-}
-.stButton > button:hover, .stDownloadButton > button:hover,
-[data-testid="stPopover"] > div > button:hover {
-    color: var(--tb-teal); border-color: #b7ded9; background: #fff;
-    box-shadow: 0 2px 8px rgba(8,127,118,.08); transform: none;
-}
-.tb-status-pill {
-    color: #4e4a46; background: transparent; border: 0;
-    padding: .6rem 0; font-size: .95rem; font-weight: 500;
-}
-.tb-status-dot { background: #16a34a; box-shadow: none; width: 8px; height: 8px; }
-.tb-badge { background: var(--tb-teal); border: 0; color: white; box-shadow: none; }
-.tb-hello span {
-    background: none; color: var(--tb-teal); -webkit-text-fill-color: var(--tb-teal);
-}
-[data-testid="stChatMessage"] {
-    max-width: 720px; margin-left: auto; margin-right: auto;
-    border-radius: 15px; padding: 1rem 1.25rem;
-    border: 1px solid var(--tb-line); box-shadow: none;
-}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-    width: fit-content; max-width: min(70%, 720px); margin-right: max(0px, calc((100% - 720px) / 2));
-    margin-left: auto; flex-direction: row-reverse;
-    background: #1f1e1d; border-color: #1f1e1d; color: #fff;
-}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) p { color: #fff; }
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
-    width: 100%; background: transparent; border-color: transparent;
-    padding: .7rem 0; box-shadow: none;
-}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h1 {
-    font-size: 1.85rem; color: #252321; margin: 0 0 .45rem;
-}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) h2 {
-    font-size: 1.35rem; color: #292725; margin-top: 1.4rem;
-}
-[data-testid="stChatMessage"] p, [data-testid="stChatMessage"] li {
-    font-size: .91rem; line-height: 1.55; color: #55514d;
-}
-[data-testid="stChatMessage"] ol, [data-testid="stChatMessage"] ul { padding-left: 1.35rem; }
-[data-testid="stChatMessage"] li { padding: .18rem 0; }
-[data-testid="stBottom"] > div {
-    background: linear-gradient(to top, #fafafa 78%, rgba(250,250,250,0));
-}
-[data-testid="stChatInput"] { max-width: 712px; }
-[data-testid="stChatInput"] > div {
-    min-height: 58px; border-radius: 16px !important; border-color: #dedbd8 !important;
-    padding: .55rem .8rem !important; box-shadow: none !important;
-}
-[data-testid="stChatInput"] > div:focus-within { border-color: #82c7bf !important; }
-[data-testid="stChatInput"] button { color: white !important; background: var(--tb-teal) !important; border-radius: 12px !important; }
-</style>
-""",
-    unsafe_allow_html=True,
-)
+load_css()
 
 # ----------------------------------------------------------------- offline brain
 KB = [
@@ -857,7 +528,7 @@ def render_diagnostic():
 
         for index, (key, flow) in enumerate(DIAGNOSTIC_FLOWS.items()):
             with problem_columns[index % 2]:
-                with st.container(border=True):
+                with st.container(key=f"diag_card_{key}"):
                     st.markdown(f"### {flow['icon']} {flow['title']}")
 
                     if st.button(
@@ -884,8 +555,11 @@ def render_diagnostic():
             zip(flow["questions"], diagnostic["answers"]),
             start=1,
         ):
-            st.markdown(f"**{index}. {question['question']}**")
-            st.write(f"Answer: {answer}")
+            st.markdown(
+                f'<div class="tb-qa"><div class="tb-qa-q">{index}. {question["question"]}</div>'
+                f'<div class="tb-qa-a">{answer}</div></div>',
+                unsafe_allow_html=True,
+            )
 
         st.divider()
 
@@ -953,8 +627,6 @@ Do not claim a confirmed hardware fault without sufficient evidence.
             st.rerun()
 
     # Show current question
-    
-    # Show current question
     else:
         question_index = diagnostic["question_index"]
         total_questions = len(flow["questions"])
@@ -972,14 +644,15 @@ Do not claim a confirmed hardware fault without sufficient evidence.
 
             st.markdown(f"### {question_data['question']}")
 
-            for index, option in enumerate(question_data["options"]):
-                if st.button(
-                    option,
-                    key=f"answer_{diagnostic['problem']}_{question_index}_{index}",
-                    use_container_width=True,
-                ):
-                    answer_diagnostic(option)
-                    st.rerun()
+            with st.container(key="diag_options"):
+                for index, option in enumerate(question_data["options"]):
+                    if st.button(
+                        option,
+                        key=f"answer_{diagnostic['problem']}_{question_index}_{index}",
+                        use_container_width=True,
+                    ):
+                        answer_diagnostic(option)
+                        st.rerun()
 
             if st.button("Cancel Diagnosis", key="cancel_diagnosis"):
                 reset_diagnostic()
@@ -1149,7 +822,11 @@ def build_diagnostic_pdf(report_md: str, chat_title: str) -> bytes:
 
 # --- Sidebar: Chat History Navigation ---
 with st.sidebar:
-    st.markdown("### 🖥️ TechBuddy")
+    st.markdown(
+        '<div class="tb-brand"><div class="tb-brand-icon">🖥️</div>'
+        '<div class="tb-brand-name">TechBuddy</div></div>',
+        unsafe_allow_html=True,
+    )
     if st.button("＋ New Chat", key="sb_new_chat", use_container_width=True):
         start_new_chat()
         st.rerun()
@@ -1166,16 +843,13 @@ with st.sidebar:
     ]
 
     if saved_convos:
-        st.markdown("---")
-        st.caption("CHAT HISTORY")
+        st.markdown('<div class="tb-section-label">Chat history</div>', unsafe_allow_html=True)
         for cid, convo in saved_convos:
             is_active = cid == ss.active_chat_id
-            icon = "💬" if is_active else "📄"
-            label = f"{icon} {convo['title']}"
-            col_chat, col_del = st.columns([5, 1])
+            col_chat, col_del = st.columns([5, 1], vertical_alignment="center")
             with col_chat:
                 if st.button(
-                    label,
+                    convo["title"],
                     key=f"nav_{cid}",
                     use_container_width=True,
                     type="primary" if is_active else "secondary",
@@ -1203,63 +877,189 @@ with st.sidebar:
 
     st.markdown('<div class="tb-account-row">♙ &nbsp; Account</div>', unsafe_allow_html=True)
 
-# --- Main Top Bar ---
-c_brand, c_diagnose, c_search, c_settings, c_share = st.columns(
-    [2.8, 1.5, 1.1, 1.1, 1.3]
-)
-c_brand, c_report, c_search, c_settings, c_share = st.columns([2.6, 1.5, 1.2, 1.2, 1.3])
-with c_brand:
-    st.markdown(
-        '<div class="tb-status-pill"><span class="tb-status-dot"></span>TechBuddy AI</div>',
-        unsafe_allow_html=True,
+# --- Main Header + Toolbar (one row: brand + Diagnose, Report, Find, Info, Export) ---
+_active_convo = ss.conversations[ss.active_chat_id]
+if ss.show_diagnostic:
+    header_sub = "Guided PC diagnosis"
+elif _active_convo["messages"]:
+    header_sub = _active_convo["title"]
+else:
+    header_sub = "AI hardware troubleshooting"
+
+with st.container(key="tb_header"):
+    c_brand, c_diagnose, c_report, c_search, c_settings, c_share = st.columns(
+        [2.6, 1, 1, 1, 1, 1], vertical_alignment="center"
     )
-with c_diagnose:
-    if st.button("🩺 Diagnose", use_container_width=True):
-        reset_diagnostic()
-        ss.show_diagnostic = True
-        st.rerun()
-with c_search:
-    with st.popover("🔍 Find", use_container_width=True):
-        q = st.text_input("Search this chat", placeholder="Search messages…", label_visibility="collapsed")
-        if q:
-            hits = [m["content"] for m in current_messages() if q.lower() in m["content"].lower()]
-            if hits:
-                for h in hits[:5]:
-                    st.caption(h[:140] + ("…" if len(h) > 140 else ""))
-            else:
-                st.caption("No matches found.")
-with c_settings:
-    with st.popover("⚙️ Info", use_container_width=True):
-        st.markdown("**TechBuddy AI Assistant**")
-        st.caption("Engine: DeepSeek + Offline Hardware KB")
-        st.caption("Scope: PC/Laptop Hardware & Diagnostics")
-with c_share:
-    st.download_button(
-        "⬆ Export",
-        transcript(),
-        file_name="techbuddy_chat.txt",
-        disabled=not current_messages(),
-        use_container_width=True,
-    )
-with c_report:
-    if st.button("📋 Report", key="btn_gen_report", disabled=not current_messages(), use_container_width=True):
-        with st.spinner("Compiling diagnostic report..."):
-            convo = ss.conversations[ss.active_chat_id]
-            md_report = generate_diagnostic_markdown(convo["messages"])
-            pdf_bytes = build_diagnostic_pdf(md_report, convo["title"])
-            ss.diagnostic_report = {
-                "chat_id": ss.active_chat_id,
-                "markdown": md_report,
-                "pdf": pdf_bytes,
-                "generated_at": datetime.now().strftime("%I:%M %p"),
-            }
-        st.rerun()
+    with c_brand:
+        st.markdown(
+            '<div class="tb-header-brand">'
+            '<div class="tb-header-icon">🖥️</div>'
+            '<div class="tb-header-text">'
+            '<div class="tb-header-title">TechBuddy</div>'
+            f'<div class="tb-header-sub">{escape(header_sub)}</div>'
+            "</div></div>",
+            unsafe_allow_html=True,
+        )
+    with c_diagnose:
+        if st.button("🩺 Diagnose", key="btn_diagnose", use_container_width=True):
+            reset_diagnostic()
+            ss.show_diagnostic = True
+            st.rerun()
+    with c_report:
+        if st.button(
+            "📋 Report",
+            key="btn_gen_report",
+            disabled=not current_messages(),
+            use_container_width=True,
+        ):
+            with st.spinner("Compiling diagnostic report..."):
+                convo = ss.conversations[ss.active_chat_id]
+
+                md_report = generate_diagnostic_markdown(convo["messages"])
+                pdf_bytes = build_diagnostic_pdf(md_report, convo["title"])
+
+                # Save the generated report to shared Logs
+                saved_report = save_report(
+                    title=convo["title"],
+                    markdown=md_report,
+                    pdf=pdf_bytes,
+                )
+
+                generated_dt = datetime.fromisoformat(
+                    saved_report["generated_at"]
+                )
+
+                ss.diagnostic_report = {
+                    "chat_id": ss.active_chat_id,
+                    "markdown": md_report,
+                    "pdf": pdf_bytes,
+                    "generated_at": generated_dt.strftime(
+                        "%b %d, %Y · %I:%M %p"
+                    ),
+                }
+
+            st.toast("Diagnostic report saved to Logs.")
+            st.rerun()
+    with c_search:
+        if st.button(
+            "📚 Logs",
+            key="btn_logs",
+            use_container_width=True,
+        ):
+            ss.show_logs = not ss.show_logs
+            ss.selected_report_id = None
+            st.rerun()
+    with c_settings:
+        with st.popover("⚙️ Info", use_container_width=True):
+            st.markdown("**TechBuddy AI Assistant**")
+            st.caption("Engine: DeepSeek + Offline Hardware KB")
+            st.caption("Scope: PC/Laptop Hardware & Diagnostics")
+    with c_share:
+        st.download_button(
+            "⬆ Export",
+            transcript(),
+            file_name="techbuddy_chat.txt",
+            disabled=not current_messages(),
+            use_container_width=True,
+        )
 
 # ----------------------------------------------------------------- show diagnostic mode
 
-if ss.show_diagnostic:
-    render_diagnostic()
+
+if ss.show_logs:
+    reports = get_reports()
+
+    with st.container(key="logs_panel"):
+        st.subheader("Diagnostic Report Logs")
+        st.caption(f"{len(reports)} saved diagnostic report(s)")
+
+        if st.button("✕ Close Logs", key="btn_close_logs"):
+            ss.show_logs = False
+            ss.selected_report_id = None
+            st.rerun()
+
+        st.divider()
+
+        # Show an opened report
+        if ss.selected_report_id:
+            selected_report = next(
+                (
+                    report
+                    for report in reports
+                    if report["id"] == ss.selected_report_id
+                ),
+                None,
+            )
+
+            if selected_report:
+                generated_dt = datetime.fromisoformat(
+                    selected_report["generated_at"]
+                ).astimezone()
+
+                st.markdown(f"### {selected_report['title']}")
+                st.caption(
+                    generated_dt.strftime("%B %d, %Y · %I:%M %p")
+                )
+
+                safe_filename = re.sub(
+                    r"[^A-Za-z0-9_-]+",
+                    "_",
+                    selected_report["title"],
+                ).strip("_") or "diagnostic_report"
+
+                st.download_button(
+                    "⬇️ Download PDF",
+                    data=get_report_pdf(selected_report),
+                    file_name=f"{safe_filename}.pdf",
+                    mime="application/pdf",
+                    key=f"download_report_{selected_report['id']}",
+                )
+
+                st.divider()
+                st.markdown(selected_report["markdown"])
+
+            else:
+                st.warning("This report could not be found.")
+
+            if st.button("← Back to Logs", key="btn_back_logs"):
+                ss.selected_report_id = None
+                st.rerun()
+
+        # Show all saved reports
+        else:
+            if not reports:
+                st.info("No diagnostic reports have been generated yet.")
+            else:
+                for report in reports:
+                    generated_dt = datetime.fromisoformat(
+                        report["generated_at"]
+                    ).astimezone()
+
+                    col_title, col_date, col_open = st.columns(
+                        [3, 2, 1],
+                        vertical_alignment="center",
+                    )
+
+                    with col_title:
+                        st.markdown(f"**{report['title']}**")
+
+                    with col_date:
+                        st.caption(
+                            generated_dt.strftime("%b %d, %Y · %I:%M %p")
+                        )
+
+                    with col_open:
+                        if st.button(
+                            "Open",
+                            key=f"open_report_{report['id']}",
+                        ):
+                            ss.selected_report_id = report["id"]
+                            st.rerun()
+
+                    st.divider()
+
     st.stop()
+
 
 # ----------------------------------------------------------------- welcome screen
 messages = current_messages()
@@ -1274,8 +1074,8 @@ if not messages and ss.pending is None:
         unsafe_allow_html=True,
     )
     cols = st.columns(3, gap="medium")
-    for col, (icon, bg_color, fg_color, title, desc, btn, prompt_text) in zip(cols, CARDS):
-        with col, st.container(border=True):
+    for i, (col, (icon, bg_color, fg_color, title, desc, btn, prompt_text)) in enumerate(zip(cols, CARDS)):
+        with col, st.container(key=f"tb_card_{i}"):
             st.markdown(
                 f'<div class="tb-card-icon-wrap" style="background:{bg_color}; color:{fg_color};">{icon}</div>'
                 f'<div class="tb-card-title">{title}</div>'
@@ -1287,23 +1087,29 @@ if not messages and ss.pending is None:
                 st.rerun()
 
 # ----------------------------------------------------------------- chat history
-
-# ----------------------------------------------------------------- chat history
 for m in messages:
     with st.chat_message(
         m["role"],
         avatar="🧑‍💻" if m["role"] == "user" else "🖥️"
     ):
         st.markdown(m["content"])
-    with st.chat_message(m["role"], avatar="🧑‍💻" if m["role"] == "user" else "🖥️"):
-        st.markdown(m["content"])     
+        if m.get("image"):
+            st.image(
+                m["image"],
+                caption="Uploaded hardware image",
+                use_container_width=True,
+            )
 
 # ----------------------------------------------------------------- report preview
 if ss.diagnostic_report and ss.diagnostic_report.get("chat_id") == ss.active_chat_id:
-    with st.container(border=True):
-        r_head, r_dl, r_close = st.columns([3.5, 1.6, 0.7])
+    with st.container(key="report_panel"):
+        r_head, r_dl, r_close = st.columns([3.5, 1.6, 0.7], vertical_alignment="center")
         with r_head:
-            st.markdown(f"#### 📋 Smart Diagnostic Report  `{ss.diagnostic_report['generated_at']}`")
+            st.markdown("#### Smart Diagnostic Report")
+            st.caption(
+                f"Generated at {ss.diagnostic_report['generated_at']} · "
+                f"Session: {ss.conversations[ss.active_chat_id]['title']}"
+            )
         with r_dl:
             st.download_button(
                 "⬇ Download PDF",
@@ -1319,12 +1125,6 @@ if ss.diagnostic_report and ss.diagnostic_report.get("chat_id") == ss.active_cha
         st.markdown("---")
         st.markdown(ss.diagnostic_report["markdown"])
 
-        if m.get("image"):
-            st.image(
-                m["image"],
-                caption="Uploaded hardware image",
-                use_container_width=True,
-            )
 # ----------------------------------------------------------------- input + response
 
 typed = st.chat_input(
@@ -1375,9 +1175,9 @@ if typed:
 if ss.pending:
     prompt, ss.pending = ss.pending, None
 
+    # Automatically title the conversation
     convo = ss.conversations[ss.active_chat_id]
 
-    # Automatically title the conversation
     if not convo["messages"]:
         convo["title"] = prompt[:28] + (
             "…" if len(prompt) > 28 else ""
@@ -1414,7 +1214,7 @@ if ss.pending:
     with st.chat_message("assistant", avatar="🖥️"):
         reply = st.write_stream(
             stream_reply(
-                convo["messages"],
+                convo["messages"],  
                 image_bytes=image_data["bytes"] if image_data else None,
                 image_mime_type=image_data["mime_type"] if image_data else None,
             )
@@ -1428,6 +1228,5 @@ if ss.pending:
 
     # Update conversation timestamp
     convo["updated"] = datetime.now().strftime("%I:%M %p")
-        reply = st.write_stream(stream_reply(convo["messages"]))
-    convo["messages"].append({"role": "assistant", "content": reply})
+
     st.rerun()
