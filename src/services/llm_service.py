@@ -19,6 +19,7 @@ SUPPORTED_IMAGE_TYPES = {
 }
 
 
+
 def generate_response(
     history: list,
     system_instruction: str,
@@ -27,6 +28,7 @@ def generate_response(
 ) -> str:
     """
     Sends conversation history and optional image input to DeepSeek.
+    Automatically retries once if DeepSeek returns an empty response.
     """
 
     validate_config()
@@ -75,34 +77,70 @@ def generate_response(
             "content": content,
         })
 
-    start_time = time.perf_counter()
+    answer = None
+    finish_reason = None
 
-    response = client.chat.completions.create(
-        model=DEEPSEEK_MODEL,
-        messages=messages,
-        max_tokens=2000,
-        temperature=0.7,
-    )
+    # Maximum of two attempts: original request + one retry.
+    for attempt in range(1, 3):
 
-    elapsed = time.perf_counter() - start_time
+        print(
+            f"[DeepSeek] Request attempt {attempt}/2",
+            flush=True,
+        )
 
-    print(
-        f"[DeepSeek] Response received in {elapsed:.3f} seconds",
-        flush=True,
-    )
+        start_time = time.perf_counter()
 
-    answer = response.choices[0].message.content
-    finish_reason = response.choices[0].finish_reason
-    print(f"[DeepSeek] Finish reason: {finish_reason}", flush=True)
-    print(f"[DeepSeek] Output tokens: {response.usage.completion_tokens}", flush=True)
+        response = client.chat.completions.create(
+            model=DEEPSEEK_MODEL,
+            messages=messages,
+            max_tokens=2000,
+            temperature=0.7,
+        )
 
-    print(
-        f"[DeepSeek] Finish reason: {finish_reason}",
-        flush=True,
-    )
+        elapsed = time.perf_counter() - start_time
 
-    if not answer:
-        raise RuntimeError("DeepSeek returned an empty response.")
+        print(
+            f"[DeepSeek] Response received in {elapsed:.3f} seconds",
+            flush=True,
+        )
+
+        if response.choices:
+            choice = response.choices[0]
+            answer = choice.message.content
+            finish_reason = choice.finish_reason
+
+            print(
+                f"[DeepSeek] Finish reason: {finish_reason}",
+                flush=True,
+            )
+
+            if response.usage:
+                print(
+                    f"[DeepSeek] Output tokens: "
+                    f"{response.usage.completion_tokens}",
+                    flush=True,
+                )
+
+            if answer and answer.strip():
+                break
+
+        print(
+            f"[DeepSeek] Empty response on attempt {attempt}.",
+            flush=True,
+        )
+
+        if attempt == 1:
+            print(
+                "[DeepSeek] Retrying request once...",
+                flush=True,
+            )
+
+    # Raise a clear error if both attempts return empty.
+    if not answer or not answer.strip():
+        raise RuntimeError(
+            "DeepSeek returned an empty response after 2 attempts. "
+            "Please try again."
+        )
 
     if finish_reason == "length":
         answer += (
@@ -111,3 +149,4 @@ def generate_response(
         )
 
     return answer
+
